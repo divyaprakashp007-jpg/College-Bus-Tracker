@@ -31,13 +31,18 @@ button{background:#14263d;color:#fff}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
 // PASTE YOUR FIREBASE CONFIG HERE
+
 const config = {
   apiKey: "AIzaSyCclclaVDgkwjY2v9u__vY1X0Cxo2h6ujQ",
   authDomain: "bus-tracker-511ba.firebaseapp.com",
   databaseURL: "https://bus-tracker-511ba-default-rtdb.asia-southeast1.firebasedatabase.app",
   projectId: "bus-tracker-511ba",
-  appId: "1:835186495749:web:c68daf6a86ea004d62e76c"
+  storageBucket: "bus-tracker-511ba.firebasestorage.app",
+  messagingSenderId: "835186495749",
+  appId: "1:835186495749:web:c68daf6a86ea004d62e76c",
+  measurementId: "G-EG76JPZPH8"
 };
+
 
 const $=id=>document.getElementById(id);
 const say=t=>$("status").textContent=t;
