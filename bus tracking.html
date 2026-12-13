@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Track my college bus</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+body{margin:0;font:16px system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;color:#14263d;background:#fff}
+header{background:#ffc31f;padding:14px 16px}
+h1{margin:0;font-size:20px}
+#status{font-size:22px;font-weight:700;margin-top:6px}
+#map{flex:1}
+#driver{display:none;padding:20px;gap:10px;flex-direction:column}
+input,button{font:inherit;padding:12px;border-radius:8px;border:1px solid #888}
+button{background:#14263d;color:#fff}
+</style>
+</head>
+<body>
+<header><h1>Track my college bus</h1><div id="status">Loading</div></header>
+<div id="map"></div>
+<div id="driver">
+<input id="email" type="email" placeholder="Driver email">
+<input id="pass" type="password" placeholder="Password">
+<button id="start">Start sharing location</button>
+<button id="stopbtn">Stop sharing</button>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+// PASTE YOUR FIREBASE CONFIG HERE
+const config={apiKey:"",authDomain:"",databaseURL:"",projectId:"",appId:""};
+
+const $=id=>document.getElementById(id);
+const say=t=>$("status").textContent=t;
+if(!config.databaseURL){say("Add your Firebase config to start");throw new Error("No config")}
+firebase.initializeApp(config);
+const ref=firebase.database().ref("bus1");
+
+if(location.hash=="#driver"){
+  $("map").style.display="none";$("driver").style.display="flex";say("Sign in to share");
+  let watch=null,last=0,lock=null;
+  $("start").onclick=async()=>{
+    try{await firebase.auth().signInWithEmailAndPassword($("email").value,$("pass").value)}
+    catch(e){return say("Sign in failed. Check email and password")}
+    try{lock=await navigator.wakeLock.request("screen")}catch(e){}
+    if(watch!==null)return;
+    say("Waiting for GPS");
+    watch=navigator.geolocation.watchPosition(p=>{
+      if(Date.now()-last<5000)return;last=Date.now();
+      ref.set({lat:p.coords.latitude,lng:p.coords.longitude,speed:p.coords.speed||0,t:firebase.database.ServerValue.TIMESTAMP})
+        .then(()=>say("Sharing. Keep this screen open"),()=>say("Not allowed to send. Check database rules"));
+    },()=>say("Turn on location and allow access"),{enableHighAccuracy:true});
+  };
+  $("stopbtn").onclick=()=>{navigator.geolocation.clearWatch(watch);watch=null;lock&&lock.release();ref.remove();say("Stopped")};
+}else{
+  const map=L.map("map").setView([10.94,76.98],12);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap contributors"}).addTo(map);
+  let bus=null,busMark=null,stop=null,stopMark=null;
+  function setStop(p){
+    stop=p;stopMark?stopMark.setLatLng(p):stopMark=L.circleMarker(p,{radius:9,color:"#c0262d"}).addTo(map).bindTooltip("My stop");
+    try{localStorage.setItem("mystop",JSON.stringify(p))}catch(e){}
+  }
+  try{const s=JSON.parse(localStorage.getItem("mystop"));s&&setStop(s)}catch(e){}
+  function draw(){
+    if(!bus)return say("Bus is not sharing location now");
+    const age=Math.round((Date.now()-bus.t)/1000);
+    if(age>60)return say(`Signal lost. Last seen ${Math.ceil(age/60)} min ago`);
+    if(!stop)return say("Bus is live. Tap the map to set your stop");
+    const km=map.distance([bus.lat,bus.lng],stop)/1000*1.3;
+    if(km<0.3)return say("Bus is at your stop");
+    const kmh=bus.speed>2?Math.max(bus.speed*3.6,15):25;
+    say(`About ${Math.ceil(km/kmh*60)} min away (${km.toFixed(1)} km)`);
+  }
+  map.on("click",e=>{setStop(e.latlng);draw()});
+  ref.on("value",s=>{
+    bus=s.val();
+    if(bus){const p=[bus.lat,bus.lng];
+      if(busMark)busMark.setLatLng(p);else{busMark=L.marker(p).addTo(map).bindTooltip("Bus",{permanent:true});map.setView(p,14)}
+    }else if(busMark){busMark.remove();busMark=null}
+    draw();
+  },()=>say("Could not read the bus location"));
+  setInterval(draw,5000);
+}
+</script>
+</body>
+</html>
